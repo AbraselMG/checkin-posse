@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check-in · Posse Abrasel MG</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f5f7;color:#1c1f26}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #e2e5ea;padding:12px 14px 10px}
+h1{font-size:16px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#sync{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:#fde8e8;color:#b42318}
+#sync.on{background:#e3f6e8;color:#14702b}
+.bar{height:8px;background:#e8eaee;border-radius:99px;overflow:hidden;margin-bottom:6px}
+#fill{height:100%;width:0;background:#16a34a;transition:width .25s}
+#count{font-size:13px;color:#555;margin-bottom:8px}#count b{font-size:18px;color:#1c1f26}
+input[type=search],input[type=text]{width:100%;font-size:17px;padding:12px 14px;border:1px solid #cfd4dc;border-radius:12px;background:#fff}
+.tabs{display:flex;gap:6px;margin-top:8px}
+.tabs button{flex:1;padding:9px 4px;font-size:14px;border:1px solid #cfd4dc;background:#fff;border-radius:10px;color:#333}
+.tabs button.act{background:#1c1f26;color:#fff;border-color:#1c1f26}
+ul{list-style:none;margin:0;padding:8px 10px 90px}
+li{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #e2e5ea;border-radius:14px;padding:12px 14px;margin-bottom:8px;min-height:64px;cursor:pointer;user-select:none}
+li.ok{background:#ecf9f0;border-color:#b6e4c3}
+.box{flex:none;width:32px;height:32px;border-radius:9px;border:2px solid #b8bec9;display:grid;place-items:center;font-size:20px;color:#fff}
+li.ok .box{background:#16a34a;border-color:#16a34a}
+.t{min-width:0;flex:1}.nm{font-size:16px;font-weight:600;line-height:1.25}.cg{font-size:13px;color:#667085;margin-top:2px}
+.hr{font-size:12px;color:#14702b;margin-top:2px}
+.empty{text-align:center;color:#667085;padding:30px 10px}
+#add{position:fixed;right:14px;bottom:16px;background:#1c1f26;color:#fff;border:0;border-radius:99px;padding:14px 20px;font-size:15px;font-weight:600;box-shadow:0 4px 14px #0004}
+#dlg{position:fixed;inset:0;background:#0006;display:none;align-items:flex-end;z-index:9}
+#dlg.show{display:flex}
+#dlg div{background:#fff;width:100%;padding:16px;border-radius:18px 18px 0 0;display:grid;gap:10px}
+#dlg button{padding:13px;font-size:16px;border-radius:12px;border:0;background:#16a34a;color:#fff;font-weight:600}
+#dlg button.x{background:#eceef2;color:#333}
+</style></head><body>
+<header>
+<h1><span>Posse da Karla · Check-in</span><span id="sync">conectando…</span></h1>
+<div class="bar"><div id="fill"></div></div>
+<div id="count"></div>
+<input type="search" id="q" placeholder="Buscar nome ou cargo…" autocomplete="off">
+<div class="tabs"><button data-f="all" class="act">Todos</button><button data-f="pend">Pendentes</button><button data-f="ok">Presentes</button></div>
+</header>
+<ul id="list"></ul>
+<button id="add">+ Convidado extra</button>
+<div id="dlg"><div>
+<b>Convidado que não está na lista</b>
+<input type="text" id="en" placeholder="Nome">
+<input type="text" id="ec" placeholder="Cargo (opcional)">
+<button id="save">Adicionar e marcar presença</button><button class="x" id="cancel">Cancelar</button>
+</div></div>
+<script>
+const API='https://script.google.com/macros/s/AKfycbxwCgUX0foxcb66IoITtzibvSThL5ZcD8cF5GF-iRrsWyyWbzZepWU98u_HFXDsDhch2w/exec';
+let L=[],filter='all',term='',pending=0;
+const $=s=>document.querySelector(s);
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+async function api(params){
+  const u=API+'?'+new URLSearchParams(params).toString();
+  const r=await fetch(u,{credentials:'omit',redirect:'follow'});
+  const j=await r.json();
+  if(!j.ok)throw new Error(j.error||'erro');
+  return j;
+}
+function render(){
+  const done=L.filter(g=>g.at).length;
+  $('#count').innerHTML='<b>'+done+'</b> de '+L.length+' presentes';
+  $('#fill').style.width=(L.length?done/L.length*100:0)+'%';
+  const t=norm(term),ul=$('#list');ul.textContent='';
+  const rows=L.filter(g=>{
+    if(filter==='pend'&&g.at)return false; if(filter==='ok'&&!g.at)return false;
+    return !t||norm(g.n+' '+g.c).includes(t);
+  });
+  if(!rows.length){const d=document.createElement('div');d.className='empty';d.textContent='Ninguém encontrado.';ul.appendChild(d);return}
+  rows.forEach(g=>{
+    const li=document.createElement('li');if(g.at)li.className='ok';
+    const b=document.createElement('div');b.className='box';b.textContent=g.at?'✓':'';
+    const tx=document.createElement('div');tx.className='t';
+    const n=document.createElement('div');n.className='nm';n.textContent=g.n;tx.appendChild(n);
+    if(g.c){const c=document.createElement('div');c.className='cg';c.textContent=g.c;tx.appendChild(c)}
+    if(g.at){const h=document.createElement('div');h.className='hr';h.textContent='Chegou às '+g.at;tx.appendChild(h)}
+    li.append(b,tx);li.onclick=()=>toggle(g);ul.appendChild(li);
+  });
+}
+function status(ok){const s=$('#sync');s.textContent=ok?'online':'sem conexão';s.className=ok?'on':''}
+async function toggle(g){
+  const on=!g.at;g.at=on?'agora':'';render();pending++;
+  try{const j=await api({action:'set',row:g.id,on:on?'1':'0'});g.at=j.at||'';status(true)}
+  catch(e){g.at=on?'':'agora';status(false)}
+  pending--;render();
+}
+async function load(){
+  if(pending)return;
+  try{const j=await api({action:'list'});if(pending)return;L=j.data;status(true);render()}
+  catch(e){status(false)}
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  filter=b.dataset.f;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('act',x===b));render()});
+$('#q').oninput=e=>{term=e.target.value;render()};
+$('#add').onclick=()=>{$('#dlg').classList.add('show');$('#en').focus()};
+$('#cancel').onclick=()=>$('#dlg').classList.remove('show');
+$('#save').onclick=async()=>{
+  const n=$('#en').value.trim();if(!n)return;const c=$('#ec').value.trim();
+  $('#dlg').classList.remove('show');$('#en').value='';$('#ec').value='';
+  pending++;
+  try{await api({action:'add',nome:n,cargo:c});status(true)}catch(e){status(false)}
+  pending--;load();
+};
+load();setInterval(load,5000);
+</script></body></html>
